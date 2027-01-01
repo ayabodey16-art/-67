@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مستشفيات مُنقذ</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f0f7fa;
+    color: #183344;
+}
+
+header {
+    background: #087e9b;
+    color: white;
+    text-align: center;
+    padding: 25px 12px;
+}
+
+header h1 { margin: 0 0 10px; }
+
+.container {
+    max-width: 800px;
+    margin: auto;
+    padding: 16px;
+}
+
+.panel, .hospital {
+    background: white;
+    padding: 17px;
+    border-radius: 14px;
+    margin-bottom: 15px;
+    box-shadow: 0 2px 8px #00000012;
+}
+
+input, select {
+    width: 100%;
+    padding: 13px;
+    margin: 7px 0;
+    border: 1px solid #c6dce3;
+    border-radius: 9px;
+    font-size: 15px;
+    background: white;
+}
+
+button, .link {
+    display: inline-block;
+    border: none;
+    border-radius: 9px;
+    padding: 12px 14px;
+    background: #087e9b;
+    color: white;
+    text-decoration: none;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+button:disabled { opacity: .6; }
+
+.green { background: #16834a; }
+.blue { background: #245d9b; }
+
+.hospital h3 {
+    color: #087e9b;
+    margin-top: 0;
+    line-height: 1.6;
+}
+
+.hospital p {
+    line-height: 1.8;
+    font-size: 14px;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.tag {
+    display: inline-block;
+    background: #e6f4f7;
+    color: #087e9b;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 12px;
+}
+
+.status {
+    line-height: 1.8;
+    margin-top: 12px;
+    font-size: 14px;
+}
+
+.empty {
+    background: white;
+    padding: 20px;
+    text-align: center;
+    border-radius: 12px;
+    line-height: 1.8;
+}
+
+.small {
+    font-size: 12px;
+    color: #647782;
+    line-height: 1.9;
+}
+
+h2 { font-size: 19px; }
+
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>🏥 مستشفيات مُنقذ</h1>
+    <p>دليلك للوصول إلى المستشفى المناسبة</p>
+</header>
+
+<div class="container">
+
+    <section class="panel">
+        <h2>📍 المستشفيات القريبة منك</h2>
+        <p>حدد موقعك للبحث عن المستشفيات المسجلة بالقرب منك.</p>
+
+        <button id="gpsButton" class="green"
+        onclick="getLocation()">
+            تحديد موقعي باستخدام GPS
+        </button>
+
+        <div id="gpsStatus" class="status">
+            لم يتم تحديد الموقع بعد.
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>🔎 دليل المستشفيات</h2>
+
+        <input
+            id="search"
+            type="search"
+            placeholder="ابحث باسم المستشفى أو المنطقة..."
+            oninput="renderDirectory()">
+
+        <select id="type" onchange="renderDirectory()">
+            <option value="">كل أنواع المستشفيات</option>
+            <option value="حكومي">حكومي</option>
+            <option value="جامعي / تعليمي">جامعي / تعليمي</option>
+            <option value="أهلي / خيري">أهلي / خيري</option>
+            <option value="خاص">خاص</option>
+            <option value="عسكري">عسكري</option>
+        </select>
+
+        <div id="directory"></div>
+    </section>
+
+    <section class="panel">
+        <h2>🚑 الطوارئ</h2>
+        <p>رقم الإسعاف في مصر</p>
+        <a class="link green" href="tel:123">
+            الاتصال بالإسعاف 123
+        </a>
+    </section>
+
+    <p class="small">
+        مصادر الدليل: SALAM EGYPT، مع الإشارة إلى مصادره المنشورة.
+        بيانات العناوين والأرقام تحتاج إلى مراجعة قبل الاعتماد عليها.
+        بيانات GPS تعتمد على OpenStreetMap ولا تشمل بالضرورة كل المنشآت.
+        لا يعرض الموقع توافر الأسرة أو قبول الحالات لحظيًا.
+    </p>
+
+</div>
+
+<script>
+
+// =================================
+// قاعدة بيانات مستشفيات القاهرة
+// المصدر: دليل SALAM EGYPT
+// =================================
+
+const hospitals = [
+
+{
+name:"مستشفى 15 مايو",
+type:"حكومي",
+area:"مدينة 15 مايو",
+address:"نهاية مجاورة 3، أمام حي رجال الأعمال، القاهرة",
+phone:"0230503854"
+},
+
+{
+name:"مستشفى الخازندارة العام",
+type:"حكومي",
+area:"شبرا / الساحل",
+address:"3 شارع شيبان، متفرع من شارع شبرا، القاهرة",
+phone:"0222057593"
+},
+
+{
+name:"مستشفى الخليفة العام",
+type:"حكومي",
+area:"الخليفة / القلعة",
+address:"22 شارع السيوفي، الحلمية الجديدة، القاهرة",
+phone:"0223916962"
+},
+
+{
+name:"مستشفى الزاوية الحمراء العام",
+type:"حكومي",
+area:"الزاوية الحمراء",
+address:"شارع المستشفى، بجوار المخبز الآلي، القاهرة",
+phone:"0224248004"
+},
+
+{
+name:"مستشفى القوات المسلحة بالمعادي",
+type:"عسكري",
+area:"المعادي",
+address:"المعادي، القاهرة",
+phone:""
+},
+
+{
+name:"مستشفى المنيرة العام",
+type:"حكومي",
+area:"السيدة زينب",
+address:"2 شارع نوبار، السيدة زينب، القاهرة",
+phone:"0227947204"
+},
+
+{
+name:"مستشفى بولاق أبو العلا العام",
+type:"حكومي",
+area:"بولاق أبو العلا",
+address:"5 شارع المطبعة الأهلية، القاهرة",
+phone:"0230755211"
+},
+
+{
+name:"مستشفى حلوان العام",
+type:"حكومي",
+area:"حلوان",
+address:"3 شارع زكي، حلوان، القاهرة",
+phone:"0230564492"
+},
+
+{
+name:"مستشفى دار السلام العام",
+type:"حكومي",
+area:"مصر القديمة",
+address:"987 كورنيش النيل، مصر القديمة، القاهرة",
+phone:"0223637769"
+},
+
+{
+name:"مستشفى دار الشفاء",
+type:"حكومي",
+area:"العباسية",
+address:"العباسية، القاهرة",
+phone:""
+},
+
+{
+name:"مستشفى روض الفرج",
+type:"حكومي",
+area:"روض الفرج",
+address:"مجمع مبارك الحضاري، أرض سوق روض الفرج القديم، القاهرة",
+phone:"0224608857"
+},
+
+{
+name:"مستشفى شبرا العام",
+type:"حكومي",
+area:"شبرا",
+address:"76 شارع المستشفى، من شارع الترعة البولاقية، القاهرة",
+phone:"0222352330"
+},
+
+{
+name:"مستشفى منشية البكري العام",
+type:"حكومي",
+area:"مصر الجديدة",
+address:"13 شارع جسر السويس، منشية البكري، القاهرة",
+phone:"0223080946"
+},
+
+{
+name:"مستشفى هليوبوليس",
+type:"حكومي",
+area:"مصر الجديدة",
+address:"مصر الجديدة، القاهرة",
+phone:""
+},
+
+{
+name:"معهد ناصر للبحوث والعلاج",
+type:"حكومي",
+area:"الساحل / شبرا",
+address:"1351 كورنيش النيل، الساحل، القاهرة",
+phone:"0224328066"
+},
+
+{
+name:"المعهد القومي للأورام",
+type:"جامعي / تعليمي",
+area:"فم الخليج / السيدة زينب",
+address:"فم الخليج، السيدة زينب، القاهرة",
+phone:""
+},
+
+{
+name:"مستشفى أحمد ماهر التعليمي",
+type:"جامعي / تعليمي",
+area:"باب الخلق",
+address:"341 شارع بورسعيد، باب الخلق، القاهرة",
+phone:"0223911838"
+},
+
+{
+name:"مستشفى الحسين الجامعي",
+type:"جامعي / تعليمي",
+area:"الجمالية / الدراسة",
+address:"الجمالية، الدراسة، القاهرة",
+phone:""
+},
+
+{
+name:"مستشفى سيد جلال",
+type:"جامعي / تعليمي",
+area:"باب الشعرية",
+address:"منطقة العدوي، باب الشعرية، القاهرة",
+phone:"0225893754"
+},
+
+{
+name:"مستشفيات جامعة القاهرة / قصر العيني",
+type:"جامعي / تعليمي",
+area:"السيدة زينب / قصر العيني",
+address:"منطقة قصر العيني، القاهرة",
+phone:"0223643988"
+},
+
+{
+name:"مستشفيات جامعة عين شمس (الدمرداش)",
+type:"جامعي / تعليمي",
+area:"العباسية / الدمرداش",
+address:"العباسية، القاهرة",
+phone:""
+},
+
+{
+name:"المستشفى الإنجيلي",
+type:"أهلي / خيري",
+area:"وسط البلد",
+address:"2 شارع المليجي، متفرع من شارع الجمهورية، القاهرة",
+phone:"0225882801"
+},
+
+{
+name:"المستشفى القبطي",
+type:"أهلي / خيري",
+area:"وسط البلد / الأزبكية",
+address:"175 شارع رمسيس، القاهرة",
+phone:"0225899866"
+},
+
+{
+name:"مستشفى الراعي الصالح",
+type:"أهلي / خيري",
+area:"شبرا",
+address:"121 شارع شبرا، القاهرة",
+phone:"0222049254"
+},
+
+{
+name:"مستشفى سرطان الأطفال 57357",
+type:"أهلي / خيري",
+area:"السيدة زينب",
+address:"السيدة زينب، القاهرة",
+phone:""
+},
+
+{
+name:"المستشفى الأمريكي - مساكن شيراتون",
+type:"خاص",
+area:"شيراتون",
+address:"15 شارع خالد بن الوليد، مساكن شيراتون، القاهرة",
+phone:"0222670702"
+},
+
+{
+name:"مستشفى الأنجلو أمريكان",
+type:"خاص",
+area:"الزمالك",
+address:"الزمالك، القاهرة",
+phone:"0227356164"
+},
+
+{
+name:"مستشفى الحرية التخصصي",
+type:"خاص",
+area:"مصر الجديدة",
+address:"11 شارع لطيف منصور، مصر الجديدة، القاهرة",
+phone:"0222913957"
+},
+
+{
+name:"مستشفى الحياة بالكوربة",
+type:"خاص",
+area:"مصر الجديدة",
+address:"6 شارع منيس، الكوربة، القاهرة",
+phone:"0222907018"
+},
+
+{
+name:"مستشفى السعودي الألماني بالقاهرة",
+type:"خاص",
+area:"النزهة الجديدة",
+address:"47 شارع جوزيف تيتو، النزهة الجديدة، القاهرة",
+phone:"16259"
+},
+
+{
+name:"مستشفى السلام الدولي - التجمع الخامس",
+type:"خاص",
+area:"القاهرة الجديدة",
+address:"التجمع الخامس، القاهرة الجديدة",
+phone:"01092001443"
+},
+
+{
+name:"مستشفى السلام الدولي - المعادي",
+type:"خاص",
+area:"المعادي / دار السلام",
+address:"كورنيش النيل، أثر النبي، دار السلام، القاهرة",
+phone:"01092001443"
+},
+
+{
+name:"مستشفى الصفوة",
+type:"خاص",
+area:"شبرا",
+address:"3 شارع منية السيرج، شبرا، القاهرة",
+phone:"0224302001"
+},
+
+{
+name:"مستشفى القاهرة التخصصي",
+type:"خاص",
+area:"روكسي / مصر الجديدة",
+address:"4 شارع أبو عبيدة، البكري، روكسي، القاهرة",
+phone:"19668"
+},
+
+{
+name:"مستشفى المستقبل التخصصي",
+type:"خاص",
+area:"مصر الجديدة",
+address:"67 أ شارع نخلة المطيعي، القاهرة",
+phone:"0224156739"
+},
+
+{
+name:"مستشفى النسائم",
+type:"خاص",
+area:"التجمع الخامس",
+address:"163 شارع التسعين الجنوبي، القاهرة الجديدة",
+phone:"16522"
+},
+
+{
+name:"مستشفى النهار التخصصي",
+type:"خاص",
+area:"مدينة نصر",
+address:"شارع أحمد الزمر، المنطقة الثامنة، مدينة نصر",
+phone:"0222740317"
+},
+
+{
+name:"مستشفى النيل بدراوي",
+type:"خاص",
+area:"المعادي",
+address:"كورنيش النيل، المعادي، القاهرة",
+phone:"19668"
+},
+
+{
+name:"مستشفى دار الفؤاد - مدينة نصر",
+type:"خاص",
+area:"مدينة نصر",
+address:"تقاطع طريق النصر مع شارع يوسف عباس، القاهرة",
+phone:"0238274700"
+},
+
+{
+name:"مستشفى سان بيتر الدولي",
+type:"خاص",
+area:"مصر الجديدة",
+address:"3 شارع عبد الرحمن الرافعي، ميدان الحجاز، القاهرة",
+phone:"0226236034"
+},
+
+{
+name:"مستشفى صفوة الجولف",
+type:"خاص",
+area:"أرض الجولف",
+address:"25 شارع محمد المهدي، أرض الجولف، القاهرة",
+phone:"0226909877"
+},
+
+{
+name:"مستشفى فلسطين",
+type:"خاص",
+area:"مصر الجديدة / أرض الجولف",
+address:"64 شارع الثورة، أرض الجولف، القاهرة",
+phone:"0222909008"
+},
+
+{
+name:"مستشفى كايرو كلينيك",
+type:"خاص",
+area:"العجوزة",
+address:"41 شارع دمشق، العجوزة، الجيزة",
+phone:"16615"
+},
+
+{
+name:"مستشفى كليوباترا",
+type:"خاص",
+area:"مصر الجديدة",
+address:"39 شارع كليوباترا، ميدان صلاح الدين، القاهرة",
+phone:"0224143931"
+}
+
+];
+
+
+// =================================
+// عرض دليل المستشفيات
+// =================================
+
+function renderDirectory() {
+
+    const search =
+        document.getElementById("search")
+        .value.trim().toLowerCase();
+
+    const type =
+        document.getElementById("type").value;
+
+    const directory =
+        document.getElementById("directory");
+
+    directory.innerHTML = "";
+
+    const filtered = hospitals.filter(h => {
+
+        const text =
+            (h.name + " " + h.area + " " +
+            h.address + " " + h.type).toLowerCase();
+
+        return text.includes(search) &&
+            (!type || h.type === type);
+
+    });
+
+    if (!filtered.length) {
+
+        directory.innerHTML =
+            '<div class="empty">لا توجد نتائج مطابقة.</div>';
+
+        return;
+    }
+
+    const count = document.createElement("p");
+    count.className = "small";
+    count.textContent =
+        "عدد النتائج: " + filtered.length;
+
+    directory.appendChild(count);
+
+    filtered.forEach(h => {
+
+        const card = document.createElement("div");
+        card.className = "hospital";
+
+        const title = document.createElement("h3");
+        title.textContent = "🏥 " + h.name;
+
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = h.type;
+
+        const info = document.createElement("p");
+
+        info.textContent =
+            "المنطقة: " + h.area +
+            "\nالعنوان: " + h.address +
+            "\nالهاتف: " +
+            (h.phone || "غير متوفر في الدليل");
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        if (h.phone) {
+
+            const call = document.createElement("a");
+            call.className = "link green";
+            call.href = "tel:" + h.phone;
+            call.textContent = "📞 اتصال";
+
+            actions.appendChild(call);
+
+        }
+
+        const map = document.createElement("a");
+
+        map.className = "link";
+        map.target = "_blank";
+        map.rel = "noopener";
+
+        map.href =
+            "https://www.openstreetmap.org/search?query=" +
+            encodeURIComponent(
+                h.name + " " + h.address
+            );
+
+        map.textContent = "📍 البحث على الخريطة";
+
+        actions.appendChild(map);
+
+        card.appendChild(title);
+        card.appendChild(tag);
+        card.appendChild(info);
+        card.appendChild(actions);
+
+        directory.appendChild(card);
+
+    });
+
+}
+
+
+// =================================
+// GPS
+// =================================
+
+function getLocation() {
+
+    const button =
+        document.getElementById("gpsButton");
+
+    const status =
+        document.getElementById("gpsStatus");
+
+    if (!navigator.geolocation) {
+
+        status.textContent =
+            "المتصفح لا يدعم GPS.";
+
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "جاري تحديد موقعك...";
+
+    navigator.geolocation.getCurrentPosition(
+
+        position => {
+
+            const lat = position.coords.latitude;
+            const lon = position.coords.longitude;
+
+            status.textContent =
+                "تم تحديد موقعك. جاري البحث عن المستشفيات القريبة...";
+
+            findNearby(lat, lon);
+
+        },
+
+        error => {
+
+            button.disabled = false;
+            button.textContent = "إعادة تحديد موقعي";
+
+            status.textContent =
+                error.code === 1
+                ? "إذن الموقع مرفوض. اسمحي للمتصفح بالوصول إلى موقعك."
+                : "تعذر تحديد موقعك. تأكدي من تشغيل GPS والإنترنت.";
+
+        },
+
+        {
+            enableHighAccuracy: true,
+            timeout: 20000,
+            maximumAge: 0
+        }
+
+    );
+
+}
+
+
+// =================================
+// حساب المسافة
+// =================================
+
+function calculateDistance(a, b, c, d) {
+
+    const R = 6371;
+
+    const rad = x => x * Math.PI / 180;
+
+    const dLat = rad(c - a);
+    const dLon = rad(d - b);
+
+    const x =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(rad(a)) *
+        Math.cos(rad(c)) *
+        Math.sin(dLon / 2) ** 2;
+
+    return 2 * R * Math.atan2(
+        Math.sqrt(x),
+        Math.sqrt(1 - x)
+    );
+
+}
+
+
+// =================================
+// البحث الحقيقي في OpenStreetMap
+// =================================
+
+async function findNearby(lat, lon) {
+
+    const status =
+        document.getElementById("gpsStatus");
+
+    const button =
+        document.getElementById("gpsButton");
+
+    let query = `
+    [out:json][timeout:25];
+    (
+      nwr(around:10000,${lat},${lon})["amenity"="hospital"];
+      nwr(around:10000,${lat},${lon})["healthcare"="hospital"];
+    );
+    out center tags;
+    `;
+
+    try {
+
+        const url =
+            "https://overpass-api.de/api/interpreter?data=" +
+            encodeURIComponent(query);
+
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error("تعذر الاتصال بقاعدة البيانات");
+        }
+
+        const data = await response.json();
+
+        const found = data.elements.map(item => {
+
+            const hLat = item.lat ?? item.center?.lat;
+            const hLon = item.lon ?? item.center?.lon;
+
+            if (hLat == null || hLon == null) {
+                return null;
+            }
+
+            const tags = item.tags || {};
+
+            return {
+
+                name:
+                    tags["name:ar"] ||
+                    tags.name ||
+                    "مستشفى بدون اسم مسجل",
+
+                lat: hLat,
+                lon: hLon,
+
+                phone:
+                    tags.phone ||
+                    tags["contact:phone"] || "",
+
+                address: [
+                    tags["addr:street"],
+                    tags["addr:city"]
+                ].filter(Boolean).join(" - "),
+
+                distance: calculateDistance(
+                    lat, lon, hLat, hLon
+                )
+
+            };
+
+        }).filter(Boolean);
+
+        const unique = [
+            ...new Map(
+                found.map(h => [
+                    h.lat + "," + h.lon,
+                    h
+                ])
+            ).values()
+        ];
+
+        unique.sort((a, b) =>
+            a.distance - b.distance
+        );
+
+        showNearby(unique, lat, lon);
+
+    } catch(error) {
+
+        status.textContent =
+            "تعذر تحميل نتائج GPS حاليًا. جربي مرة أخرى.";
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent =
+            "تحديث موقعي والبحث مرة أخرى";
+
+    }
+
+}
+
+
+// =================================
+// عرض نتائج GPS والاتجاهات
+// =================================
+
+function showNearby(list, userLat, userLon) {
+
+    const status =
+        document.getElementById("gpsStatus");
+
+    const directory =
+        document.getElementById("directory");
+
+    directory.innerHTML = "";
+
+    if (!list.length) {
+
+        status.textContent =
+            "لم نجد مستشفيات مسجلة ضمن نطاق 10 كم.";
+
+        return;
+    }
+
+    status.textContent =
+        "تم العثور على " + list.length +
+        " مستشفى قريبة، مرتبة حسب المسافة.";
+
+    const heading = document.createElement("h2");
+    heading.textContent = "📍 المستشفيات القريبة";
+    directory.appendChild(heading);
+
+    list.forEach(h => {
+
+        const card = document.createElement("div");
+        card.className = "hospital";
+
+        const title = document.createElement("h3");
+        title.textContent = "🏥 " + h.name;
+
+        const info = document.createElement("p");
+
+        info.textContent =
+            "المسافة التقريبية: " +
+            h.distance.toFixed(2) + " كم\n" +
+            (h.address ?
+                "العنوان: " + h.address + "\n" : "") +
+            "الهاتف: " +
+            (h.phone || "غير مسجل");
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const direction = document.createElement("a");
+
+        direction.className = "link green";
+        direction.target = "_blank";
+        direction.rel = "noopener";
+
+        direction.href =
+            "https://www.openstreetmap.org/directions" +
+            "?engine=fossgis_osrm_car&route=" +
+            userLat + "," + userLon +
+            ";" + h.lat + "," + h.lon;
+
+        direction.textContent = "🚗 الاتجاهات بالسيارة";
+
+        const map = document.createElement("a");
+
+        map.className = "link";
+        map.target = "_blank";
+        map.rel = "noopener";
+
+        map.href =
+            "https://www.openstreetmap.org/" +
+            "?mlat=" + h.lat +
+            "&mlon=" + h.lon +
+            "#map=17/" + h.lat + "/" + h.lon;
+
+        map.textContent = "📍 عرض الخريطة";
+
+        actions.appendChild(direction);
+        actions.appendChild(map);
+
+        if (h.phone) {
+
+            const call = document.createElement("a");
+
+            call.className = "link blue";
+            call.href = "tel:" + h.phone;
+            call.textContent = "📞 اتصال";
+
+            actions.appendChild(call);
+
+        }
+
+        card.appendChild(title);
+        card.appendChild(info);
+        card.appendChild(actions);
+
+        directory.appendChild(card);
+
+    });
+
+}
+
+
+// تشغيل الدليل عند فتح الصفحة
+
+renderDirectory();
+
+</script>
+
+</body>
+</html>
